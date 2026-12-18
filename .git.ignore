@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.local
+
+# Machine learning
+*.pkl
+*.joblib
+
+# Dataset files
+dataset/*.csv
+dataset/*.xlsx
+
+# Frontend
+node_modules/
+dist/
+
+# IDE
+.vscode/
