@@ -9,10 +9,16 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
+  ReferenceLine,
 } from "recharts";
 import "./App.css";
 
 const API = "http://127.0.0.1:8000";
+
+const gbp = (v) =>
+  v == null ? "—" : `£${Number(v).toLocaleString(undefined, {
+      maximumFractionDigits: 0,
+    })}`;
 
 export default function App() {
   const [history, setHistory] = useState([]);
@@ -29,10 +35,8 @@ export default function App() {
         ]);
         setHistory(h.data.history);
         setForecast(f.data.forecast);
-      } catch (e) {
-        setError(
-          "Could not reach the backend. Is uvicorn running on port 8000?"
-        );
+      } catch {
+        setError("Could not reach the backend. Is uvicorn running on port 8000?");
       } finally {
         setLoading(false);
       }
@@ -40,9 +44,13 @@ export default function App() {
     load();
   }, []);
 
-  // Merge history + forecast into one series for the chart.
-  // Forecast is padded with nulls so the two lines are visually separate.
-  const lastMonth = history.length ? history[history.length - 1].month : null;
+  const lastMonth = history.length ? history[history.length - 1] : null;
+  const avgRevenue = history.length
+    ? history.reduce((s, h) => s + h.revenue, 0) / history.length
+    : 0;
+  const janForecast = forecast.length ? forecast[0] : null;
+
+  // Merge into one chart series
   const chartData = [
     ...history.map((h) => ({
       month: h.month,
@@ -55,20 +63,21 @@ export default function App() {
       forecast: f.predicted_revenue,
     })),
   ];
-
-  // Connect the forecast line to the last historical point
+  // connect forecast line back to last actual point
   if (lastMonth && chartData.length > history.length) {
-    const lastIdx = history.length - 1;
-    chartData[lastIdx].forecast = history[lastIdx].revenue;
+    chartData[history.length - 1].forecast = lastMonth.revenue;
   }
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Stock Pulse Lite</h1>
-        <p className="subtitle">
-          Monthly revenue intelligence — Online Retail II
-        </p>
+        <div>
+          <h1>Stock Pulse Lite</h1>
+          <p className="subtitle">
+            Monthly revenue intelligence · Online Retail II
+          </p>
+        </div>
+        <span className="badge">Seasonal linear model</span>
       </header>
 
       {loading && <p className="status">Loading data…</p>}
@@ -76,66 +85,146 @@ export default function App() {
 
       {!loading && !error && (
         <>
-          <section className="chart-card">
-            <h2>Historical Revenue &amp; 3-Month Forecast</h2>
-            <ResponsiveContainer width="100%" height={400}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+          <section className="stats">
+            <div className="stat">
+              <span className="stat-label">Last actual month</span>
+              <span className="stat-value">
+                {lastMonth ? gbp(lastMonth.revenue) : "—"}
+              </span>
+              <span className="stat-sub">{lastMonth?.month}</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Avg monthly revenue</span>
+              <span className="stat-value">{gbp(avgRevenue)}</span>
+              <span className="stat-sub">{history.length} months</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Jan 2012 forecast</span>
+              <span className="stat-value accent">
+                {janForecast ? gbp(janForecast.predicted_revenue) : "—"}
+              </span>
+              <span className="stat-sub">next month</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Model R²</span>
+              <span className="stat-value">0.2076</span>
+              <span className="stat-sub">modest fit</span>
+            </div>
+          </section>
+
+          <section className="card">
+            <h2>Historical revenue &amp; 3-month forecast</h2>
+            <ResponsiveContainer width="100%" height={420}>
+              <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke="#232936" strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 11, fill: "#9ca3af" }}
+                  stroke="#3a4252"
+                />
                 <YAxis
-                  tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                  tick={{ fontSize: 11 }}
+                  tickFormatter={(v) => `£${Math.round(v / 1000)}k`}
+                  tick={{ fontSize: 11, fill: "#9ca3af" }}
+                  stroke="#3a4252"
                 />
                 <Tooltip
-                  formatter={(v) =>
-                    v == null ? "—" : `£${Number(v).toLocaleString()}`
-                  }
+                  contentStyle={{
+                    background: "#151a24",
+                    border: "1px solid #2a3240",
+                    borderRadius: 8,
+                    color: "#e5e7eb",
+                  }}
+                  formatter={(v) => (v == null ? "—" : gbp(v))}
                 />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: 12, color: "#9ca3af" }} />
+                {lastMonth && (
+                  <ReferenceLine
+                    x={lastMonth.month}
+                    stroke="#4b5563"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: "forecast →",
+                      position: "insideTopRight",
+                      fill: "#9ca3af",
+                      fontSize: 11,
+                    }}
+                  />
+                )}
                 <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  name="Historical revenue"
-                  stroke="#2563eb"
-                  dot={{ r: 3 }}
-                  connectNulls={false}
+                type="monotone"
+                dataKey="revenue"
+                name="Historical revenue"
+                stroke="#6366f1"
+                strokeWidth={2.5}
+                dot={{ r: 3, fill: "#6366f1", stroke: "#6366f1" }}
+                activeDot={{ r: 5 }}
+                connectNulls={false}
+                animationDuration={900}
                 />
                 <Line
                   type="monotone"
                   dataKey="forecast"
-                  name="Forecast (seasonal linear)"
-                  stroke="#dc2626"
-                  strokeDasharray="5 5"
-                  dot={{ r: 3 }}
+                  name="Forecast"
+                  stroke="#f59e0b"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                  dot={{ r: 3, fill: "#f59e0b", stroke: "#f59e0b" }}
                   connectNulls
+                  animationDuration={900}
+                  animationBegin={500}
                 />
               </LineChart>
             </ResponsiveContainer>
             <p className="note">
-              Model: seasonal linear regression · R² = 0.2076 · trained on
-              25 months (Dec 2009–Dec 2011). Forecast is indicative only.
+              Trained on 25 months (Dec 2009–Dec 2011). Forecast is indicative
+              only — the test set is small (5 months) and R² is modest.
             </p>
           </section>
 
-          <section className="table-card">
+          <section className="card">
             <h2>Forecast — next 3 months</h2>
             <table>
               <thead>
                 <tr>
                   <th>Month</th>
-                  <th>Predicted revenue</th>
+                  <th className="num">Predicted revenue</th>
+                  <th className="num">Δ vs last actual</th>
                 </tr>
               </thead>
               <tbody>
-                {forecast.map((f) => (
-                  <tr key={f.month}>
-                    <td>{f.month}</td>
-                    <td>£{f.predicted_revenue.toLocaleString()}</td>
-                  </tr>
-                ))}
+                {forecast.map((f) => {
+                  const delta = lastMonth
+                    ? f.predicted_revenue - lastMonth.revenue
+                    : null;
+                  return (
+                    <tr key={f.month}>
+                      <td>{f.month}</td>
+                      <td className="num">{gbp(f.predicted_revenue)}</td>
+                      <td
+                        className={`num ${
+                          delta != null && delta >= 0 ? "up" : "down"
+                        }`}
+                      >
+                        {delta == null
+                          ? "—"
+                          : `${delta >= 0 ? "+" : "−"}${gbp(
+                              Math.abs(delta)
+                            )}`}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
+
+          <footer className="footer">
+            <span>Data: Online Retail II</span>
+            <span>·</span>
+            <span>Model: seasonal linear regression</span>
+            <span>·</span>
+            <span>Currency assumed GBP</span>
+          </footer>
         </>
       )}
     </div>
