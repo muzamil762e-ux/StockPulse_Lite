@@ -60,7 +60,27 @@ def build_future_features(months_ahead: int) -> tuple[pd.DataFrame, list[pd.Time
 def health():
     return {"status": "ok", "model_loaded": model is not None}
 
-
+@app.get("/history")
+def history():
+    """Return historical monthly revenue from dataset/sales_data.csv."""
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(sales_path, usecols=["InvoiceDate", "Revenue"])
+    df["InvoiceDate"] = pd.to_datetime(df["InvoiceDate"])
+    monthly = (
+        df.groupby(df["InvoiceDate"].dt.to_period("M"))["Revenue"]
+        .sum()
+        .reset_index()
+    )
+    monthly.columns = ["Month", "Revenue"]
+    monthly["Month"] = monthly["Month"].dt.to_timestamp()
+    monthly = monthly.sort_values("Month")
+    return {
+        "history": [
+            {"month": m.strftime("%Y-%m"), "revenue": round(float(r), 2)}
+            for m, r in zip(monthly["Month"], monthly["Revenue"])
+        ]
+    }
+    
 @app.get("/forecast")
 def forecast(months: int = 3):
     if not (1 <= months <= 12):
