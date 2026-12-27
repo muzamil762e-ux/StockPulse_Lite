@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import axios from "axios";
 import {
   LineChart,
@@ -16,25 +16,47 @@ import "./App.css";
 const API = "http://127.0.0.1:8000";
 
 const gbp = (v) =>
-  v == null ? "—" : `£${Number(v).toLocaleString(undefined, {
-      maximumFractionDigits: 0,
-    })}`;
+  v == null
+    ? "—"
+    : `£${Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
 export default function App() {
+  const [tab, setTab] = useState("overview");
   const [history, setHistory] = useState([]);
   const [forecast, setForecast] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [countries, setCountries] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [search, setSearch] = useState("");
+  const [startMonth, setStartMonth] = useState("");
+  const [endMonth, setEndMonth] = useState("");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // initial load
   useEffect(() => {
     async function load() {
       try {
-        const [h, f] = await Promise.all([
+        const [h, f, s, p, c, t] = await Promise.all([
           axios.get(`${API}/history`),
           axios.get(`${API}/forecast`),
+          axios.get(`${API}/summary`),
+          axios.get(`${API}/top-products?limit=10`),
+          axios.get(`${API}/top-countries?limit=10`),
+          axios.get(`${API}/transactions?limit=50`),
         ]);
         setHistory(h.data.history);
         setForecast(f.data.forecast);
+        setSummary(s.data);
+        setProducts(p.data.products);
+        setCountries(c.data.countries);
+        setTransactions(t.data.transactions);
+        // default month filter = all range
+        if (h.data.history.length) {
+          setStartMonth(h.data.history[0].month);
+          setEndMonth(h.data.history[h.data.history.length - 1].month);
+        }
       } catch {
         setError("Could not reach the backend. Is uvicorn running on port 8000?");
       } finally {
@@ -44,29 +66,61 @@ export default function App() {
     load();
   }, []);
 
-  const lastMonth = history.length ? history[history.length - 1] : null;
-  const avgRevenue = history.length
-    ? history.reduce((s, h) => s + h.revenue, 0) / history.length
-    : 0;
-  const janForecast = forecast.length ? forecast[0] : null;
+  // debounced transaction search
+  useEffect(() => {
+    const id = setTimeout(async () => {
+      try {
+        const res = await axios.get(`${API}/transactions`, {
+          params: { limit: 50, search },
+        });
+        setTransactions(res.data.transactions);
+      } catch {
+        /* ignore */
+      }
+    }, 300);
+    return () => clearTimeout(id);
+  }, [search]);
 
-  // Merge into one chart series
-  const chartData = [
-    ...history.map((h) => ({
-      month: h.month,
-      revenue: h.revenue,
-      forecast: null,
-    })),
-    ...forecast.map((f) => ({
-      month: f.month,
-      revenue: null,
-      forecast: f.predicted_revenue,
-    })),
-  ];
-  // connect forecast line back to last actual point
-  if (lastMonth && chartData.length > history.length) {
-    chartData[history.length - 1].forecast = lastMonth.revenue;
-  }
+  const monthOptions = useMemo(
+    () => history.map((h) => h.month),
+    [history]
+  );
+
+  // filter history by month range
+  const filteredHistory = useMemo(() => {
+    if (!startMonth || !endMonth) return history;
+    return history.filter(
+      (h) => h.month >= startMonth && h.month <= endMonth
+    );
+  }, [history, startMonth, endMonth]);
+
+  const lastMonth = history.length ? history[history.length - 1] : null;
+
+  const chartData = useMemo(() => {
+    const data = [
+      ...filteredHistory.map((h) => ({
+        month: h.month,
+        revenue: h.revenue,
+        forecast: null,
+      })),
+      ...forecast.map((f) => ({
+        month: f.month,
+        revenue: null,
+        forecast: f.predicted_revenue,
+      })),
+    ];
+    // connect forecast line to last filtered actual point
+    if (filteredHistory.length && data.length > filteredHistory.length) {
+      const lastIdx = filteredHistory.length - 1;
+      data[lastIdx].forecast = filteredHistory[lastIdx].revenue;
+    }
+    return data;
+  }, [filteredHistory, forecast]);
+
+  const totalCountryRevenue = useMemo(
+    () => countries.reduce((s, c) => s + c.revenue, 0),
+    [countries]
+  );
 
   return (
     <div className="app">
@@ -83,140 +137,264 @@ export default function App() {
       {loading && <p className="status">Loading data…</p>}
       {error && <p className="status error">{error}</p>}
 
-      {!loading && !error && (
+      {!loading && !error && summary && (
         <>
+          {/* KPI cards */}
           <section className="stats">
             <div className="stat">
-              <span className="stat-label">Last actual month</span>
+              <span className="stat-label">Total revenue</span>
+              <span className="stat-value">{gbp(summary.total_revenue)}</span>
+              <span className="stat-sub">all sales</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Total orders</span>
               <span className="stat-value">
-                {lastMonth ? gbp(lastMonth.revenue) : "—"}
+                {summary.total_orders.toLocaleString()}
               </span>
-              <span className="stat-sub">{lastMonth?.month}</span>
+              <span className="stat-sub">unique invoices</span>
             </div>
             <div className="stat">
-              <span className="stat-label">Avg monthly revenue</span>
-              <span className="stat-value">{gbp(avgRevenue)}</span>
-              <span className="stat-sub">{history.length} months</span>
-            </div>
-            <div className="stat">
-              <span className="stat-label">Jan 2012 forecast</span>
-              <span className="stat-value accent">
-                {janForecast ? gbp(janForecast.predicted_revenue) : "—"}
+              <span className="stat-label">Units sold</span>
+              <span className="stat-value">
+                {summary.total_units.toLocaleString()}
               </span>
-              <span className="stat-sub">next month</span>
+              <span className="stat-sub">positive quantity</span>
             </div>
             <div className="stat">
-              <span className="stat-label">Model R²</span>
-              <span className="stat-value">0.2076</span>
-              <span className="stat-sub">modest fit</span>
+              <span className="stat-label">Active customers</span>
+              <span className="stat-value">
+                {summary.active_customers.toLocaleString()}
+              </span>
+              <span className="stat-sub">with Customer ID</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Avg order value</span>
+              <span className="stat-value">{gbp(summary.avg_order_value)}</span>
+              <span className="stat-sub">per invoice</span>
             </div>
           </section>
 
-          <section className="card">
-            <h2>Historical revenue &amp; 3-month forecast</h2>
-            <ResponsiveContainer width="100%" height={420}>
-              <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#232936" strokeDasharray="3 3" />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 11, fill: "#9ca3af" }}
-                  stroke="#3a4252"
-                />
-                <YAxis
-                  tickFormatter={(v) => `£${Math.round(v / 1000)}k`}
-                  tick={{ fontSize: 11, fill: "#9ca3af" }}
-                  stroke="#3a4252"
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: "#151a24",
-                    border: "1px solid #2a3240",
-                    borderRadius: 8,
-                    color: "#e5e7eb",
-                  }}
-                  formatter={(v) => (v == null ? "—" : gbp(v))}
-                />
-                <Legend wrapperStyle={{ fontSize: 12, color: "#9ca3af" }} />
-                {lastMonth && (
-                  <ReferenceLine
-                    x={lastMonth.month}
-                    stroke="#4b5563"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: "forecast →",
-                      position: "insideTopRight",
-                      fill: "#9ca3af",
-                      fontSize: 11,
-                    }}
+          {/* tabs */}
+          <nav className="tabs">
+            {["overview", "products", "countries", "transactions"].map((t) => (
+              <button
+                key={t}
+                className={`tab ${tab === t ? "active" : ""}`}
+                onClick={() => setTab(t)}
+              >
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </button>
+            ))}
+          </nav>
+
+          {tab === "overview" && (
+            <section className="card">
+              <div className="card-head">
+                <h2>Historical revenue &amp; 3-month forecast</h2>
+                <div className="filters">
+                  <label>
+                    From
+                    <select
+                      value={startMonth}
+                      onChange={(e) => setStartMonth(e.target.value)}
+                    >
+                      {monthOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    To
+                    <select
+                      value={endMonth}
+                      onChange={(e) => setEndMonth(e.target.value)}
+                    >
+                      {monthOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <ResponsiveContainer width="100%" height={420}>
+                <LineChart
+                  data={chartData}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid stroke="#232936" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 11, fill: "#9ca3af" }}
+                    stroke="#3a4252"
                   />
-                )}
-                <Line
-                type="monotone"
-                dataKey="revenue"
-                name="Historical revenue"
-                stroke="#6366f1"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: "#6366f1", stroke: "#6366f1" }}
-                activeDot={{ r: 5 }}
-                connectNulls={false}
-                animationDuration={900}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="forecast"
-                  name="Forecast"
-                  stroke="#f59e0b"
-                  strokeWidth={2.5}
-                  strokeDasharray="6 4"
-                  dot={{ r: 3, fill: "#f59e0b", stroke: "#f59e0b" }}
-                  connectNulls
-                  animationDuration={900}
-                  animationBegin={500}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-            <p className="note">
-              Trained on 25 months (Dec 2009–Dec 2011). Forecast is indicative
-              only — the test set is small (5 months) and R² is modest.
-            </p>
-          </section>
+                  <YAxis
+                    tickFormatter={(v) => `£${Math.round(v / 1000)}k`}
+                    tick={{ fontSize: 11, fill: "#9ca3af" }}
+                    stroke="#3a4252"
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "#151a24",
+                      border: "1px solid #2a3240",
+                      borderRadius: 8,
+                      color: "#e5e7eb",
+                    }}
+                    formatter={(v) => (v == null ? "—" : gbp(v))}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12, color: "#9ca3af" }} />
+                  {lastMonth && endMonth === lastMonth.month && (
+                    <ReferenceLine
+                      x={lastMonth.month}
+                      stroke="#4b5563"
+                      strokeDasharray="4 4"
+                      label={{
+                        value: "forecast →",
+                        position: "insideTopRight",
+                        fill: "#9ca3af",
+                        fontSize: 11,
+                      }}
+                    />
+                  )}
+                  <Line
+                    type="monotone"
+                    dataKey="revenue"
+                    name="Historical revenue"
+                    stroke="#6366f1"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#6366f1", stroke: "#6366f1" }}
+                    activeDot={{ r: 5 }}
+                    connectNulls={false}
+                    animationDuration={900}
+                    isAnimationActive
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="forecast"
+                    name="Forecast"
+                    stroke="#f59e0b"
+                    strokeWidth={2.5}
+                    strokeDasharray="6 4"
+                    dot={{ r: 3, fill: "#f59e0b", stroke: "#f59e0b" }}
+                    connectNulls
+                    animationDuration={900}
+                    animationBegin={500}
+                    isAnimationActive
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+              <p className="note">
+                Trained on 25 months (Dec 2009–Dec 2011). Forecast indicative
+                only — 5-month test set, R² = 0.2076.
+              </p>
+            </section>
+          )}
 
-          <section className="card">
-            <h2>Forecast — next 3 months</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Month</th>
-                  <th className="num">Predicted revenue</th>
-                  <th className="num">Δ vs last actual</th>
-                </tr>
-              </thead>
-              <tbody>
-                {forecast.map((f) => {
-                  const delta = lastMonth
-                    ? f.predicted_revenue - lastMonth.revenue
-                    : null;
-                  return (
-                    <tr key={f.month}>
-                      <td>{f.month}</td>
-                      <td className="num">{gbp(f.predicted_revenue)}</td>
-                      <td
-                        className={`num ${
-                          delta != null && delta >= 0 ? "up" : "down"
-                        }`}
-                      >
-                        {delta == null
-                          ? "—"
-                          : `${delta >= 0 ? "+" : "−"}${gbp(
-                              Math.abs(delta)
-                            )}`}
-                      </td>
+          {tab === "products" && (
+            <section className="card">
+              <h2>Top 10 products by revenue</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Stock code</th>
+                    <th>Description</th>
+                    <th className="num">Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((p, i) => (
+                    <tr key={p.stock_code + i}>
+                      <td>{i + 1}</td>
+                      <td>{p.stock_code}</td>
+                      <td>{p.description}</td>
+                      <td className="num">{gbp(p.revenue)}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {tab === "countries" && (
+            <section className="card">
+              <h2>Top 10 countries by revenue</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Country</th>
+                    <th className="num">Revenue</th>
+                    <th className="num">Share of top-10</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {countries.map((c, i) => {
+                    const share =
+                      totalCountryRevenue > 0
+                        ? (c.revenue / totalCountryRevenue) * 100
+                        : 0;
+                    return (
+                      <tr key={c.country + i}>
+                        <td>{i + 1}</td>
+                        <td>{c.country}</td>
+                        <td className="num">{gbp(c.revenue)}</td>
+                        <td className="num">{share.toFixed(1)}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {tab === "transactions" && (
+            <section className="card">
+              <div className="card-head">
+                <h2>Transactions</h2>
+                <input
+                  className="search"
+                  type="text"
+                  placeholder="Search code, description, country…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Code</th>
+                      <th>Description</th>
+                      <th className="num">Qty</th>
+                      <th className="num">Price</th>
+                      <th className="num">Revenue</th>
+                      <th>Country</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactions.map((t, i) => (
+                      <tr key={t.invoice + t.stock_code + i}>
+                        <td>{t.invoice}</td>
+                        <td>{t.stock_code}</td>
+                        <td>{t.description}</td>
+                        <td className="num">{t.quantity}</td>
+                        <td className="num">£{t.price.toFixed(2)}</td>
+                        <td className="num">{gbp(t.revenue)}</td>
+                        <td>{t.country}</td>
+                        <td>{t.date}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <footer className="footer">
             <span>Data: Online Retail II</span>

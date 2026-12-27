@@ -100,3 +100,88 @@ def forecast(months: int = 3):
             for d, p in zip(future_dates, preds)
         ],
     }
+@app.get("/top-products")
+def top_products(limit: int = 10):
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(sales_path, usecols=["StockCode", "Description", "Revenue"])
+    top = (
+        df.groupby(["StockCode", "Description"])["Revenue"]
+        .sum()
+        .reset_index()
+        .sort_values("Revenue", ascending=False)
+        .head(limit)
+    )
+    return {
+        "products": [
+            {
+                "stock_code": str(r.StockCode),
+                "description": str(r.Description),
+                "revenue": round(float(r.Revenue), 2),
+            }
+            for r in top.itertuples()
+        ]
+    }
+
+
+@app.get("/top-countries")
+def top_countries(limit: int = 10):
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(sales_path, usecols=["Country", "Revenue"])
+    top = (
+        df.groupby("Country")["Revenue"]
+        .sum()
+        .reset_index()
+        .sort_values("Revenue", ascending=False)
+        .head(limit)
+    )
+    return {
+        "countries": [
+            {"country": str(r.Country), "revenue": round(float(r.Revenue), 2)}
+            for r in top.itertuples()
+        ]
+    }
+
+
+@app.get("/summary")
+def summary():
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(sales_path, usecols=["Invoice", "Customer ID", "Quantity", "Revenue"])
+    return {
+        "total_revenue": round(float(df["Revenue"].sum()), 2),
+        "total_orders": int(df["Invoice"].nunique()),
+        "total_units": int(df["Quantity"].sum()),
+        "active_customers": int(df["Customer ID"].dropna().nunique()),
+        "avg_order_value": round(
+            float(df.groupby("Invoice")["Revenue"].sum().mean()), 2
+        ),
+    }
+@app.get("/transactions")
+def transactions(limit: int = 50, search: str = ""):
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(
+        sales_path,
+        usecols=["Invoice", "StockCode", "Description", "Quantity", "Price", "Revenue", "Country", "InvoiceDate"],
+    )
+    if search:
+        mask = (
+            df["StockCode"].astype(str).str.contains(search, case=False, na=False)
+            | df["Description"].astype(str).str.contains(search, case=False, na=False)
+            | df["Country"].astype(str).str.contains(search, case=False, na=False)
+        )
+        df = df[mask]
+    df = df.sort_values("Revenue", ascending=False).head(limit)
+    return {
+        "transactions": [
+            {
+                "invoice": str(r.Invoice),
+                "stock_code": str(r.StockCode),
+                "description": str(r.Description),
+                "quantity": int(r.Quantity),
+                "price": round(float(r.Price), 2),
+                "revenue": round(float(r.Revenue), 2),
+                "country": str(r.Country),
+                "date": str(r.InvoiceDate)[:10],
+            }
+            for r in df.itertuples()
+        ]
+    }
