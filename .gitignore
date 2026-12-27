@@ -1,3 +1,6 @@
+
+notebooks/tt.txt
+
 # Python
 __pycache__/
 *.pyc
@@ -14,10 +17,15 @@ venv/
 # Machine learning
 *.pkl
 *.joblib
+!models/*.pkl
 
 # Dataset files
+dataset/cleaned_transactions.csv
+dataset/returns_data.csv
+dataset/sales_data.csv
 dataset/*.csv
 dataset/*.xlsx
+
 
 # Frontend
 node_modules/
