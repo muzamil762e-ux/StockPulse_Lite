@@ -189,3 +189,69 @@ def transactions(limit: int = 50, search: str = ""):
 @app.get("/ask")
 def ask(question: str):
     return rag_ask(question)
+
+@app.get("/insights")
+def insights():
+    sales_path = BASE_DIR / "dataset" / "sales_data.csv"
+    df = pd.read_csv(
+        sales_path,
+        usecols=["Invoice", "StockCode", "Description", "Quantity", "Revenue", "Customer ID", "Country", "InvoiceDate"],
+    )
+    df["InvoiceDate"] = pd.to_datetime(df["InvoiceDate"])
+
+    monthly = (
+        df.groupby(df["InvoiceDate"].dt.to_period("M"))["Revenue"]
+        .sum()
+        .reset_index()
+    )
+    monthly.columns = ["Month", "Revenue"]
+    monthly["Month"] = monthly["Month"].dt.to_timestamp()
+
+    peak_month = monthly.loc[monthly["Revenue"].idxmax()]
+    low_month = monthly.loc[monthly["Revenue"].idxmin()]
+
+    top_product = (
+        df.groupby(["StockCode", "Description"])["Revenue"]
+        .sum()
+        .reset_index()
+        .sort_values("Revenue", ascending=False)
+        .iloc[0]
+    )
+    top_country = (
+        df.groupby("Country")["Revenue"]
+        .sum()
+        .reset_index()
+        .sort_values("Revenue", ascending=False)
+        .iloc[0]
+    )
+    top_customer = (
+        df.dropna(subset=["Customer ID"])
+        .groupby("Customer ID")["Revenue"]
+        .sum()
+        .reset_index()
+        .sort_values("Revenue", ascending=False)
+        .iloc[0]
+    )
+
+    return {
+        "monthly_min": round(float(monthly["Revenue"].min()), 2),
+        "monthly_max": round(float(monthly["Revenue"].max()), 2),
+        "monthly_avg": round(float(monthly["Revenue"].mean()), 2),
+        "peak_month": {"month": peak_month["Month"].strftime("%Y-%m"), "revenue": round(float(peak_month["Revenue"]), 2)},
+        "low_month": {"month": low_month["Month"].strftime("%Y-%m"), "revenue": round(float(low_month["Revenue"]), 2)},
+        "best_product": {
+            "stock_code": str(top_product["StockCode"]),
+            "description": str(top_product["Description"]),
+            "revenue": round(float(top_product["Revenue"]), 2),
+        },
+        "best_country": {
+            "country": str(top_country["Country"]),
+            "revenue": round(float(top_country["Revenue"]), 2),
+        },
+        "best_customer": {
+            "customer_id": str(int(top_customer["Customer ID"])),
+            "revenue": round(float(top_customer["Revenue"]), 2),
+        },
+        "total_customers": int(df["Customer ID"].dropna().nunique()),
+        "avg_unit_price": round(float(df["Price"].mean()), 2),
+    }

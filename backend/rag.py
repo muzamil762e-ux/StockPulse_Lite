@@ -60,12 +60,11 @@ PROMPT = ChatPromptTemplate.from_messages([
     (
         "system",
         "You are a retail analytics assistant for Stock Pulse Lite. "
-        "Answer ONLY using the provided context from the project's domain documents. "
-        "If the context does not contain the answer, say clearly that the project "
-        "documents do not cover it — do not invent facts. "
+        "If the user just says hello or small talk, reply briefly with a friendly greeting and ask what they want to know about the project. "
+        "Otherwise, answer ONLY using the provided context from the project's domain documents. "
+        "If the context does not contain the answer, say clearly that the project documents do not cover it — do not invent facts. "
         "Cite the source file name in square brackets after each claim, e.g. [01_retail_kpis.md]. "
-        "Important: the Online Retail II dataset contains no cost, stock-on-hand, or "
-        "profit data — never claim to calculate profit. "
+        "Important: the Online Retail II dataset contains no cost, stock-on-hand, or profit data — never claim to calculate profit. "
         "Keep the answer short and clear (3–6 sentences).",
     ),
     (
@@ -93,9 +92,18 @@ def get_chain():
     return chain, retriever
 
 
+_ANSWER_CACHE: dict[str, dict] = {}
+
+
 def ask(question: str):
+    key = question.strip().lower()
+    if key in _ANSWER_CACHE:
+        return _ANSWER_CACHE[key]
+
     chain, retriever = get_chain()
     docs = retriever.invoke(question)
     answer = chain.invoke(question)
     sources = sorted({d.metadata.get("source_name", "unknown") for d in docs})
-    return {"answer": answer.strip(), "sources": sources}
+    result = {"answer": answer.strip(), "sources": sources}
+    _ANSWER_CACHE[key] = result
+    return result

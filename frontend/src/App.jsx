@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { FloatLeft, FloatRight } from "./ChartMini";
 import axios from "axios";
 import {
   LineChart,
@@ -34,13 +35,11 @@ export default function App() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // assistant state
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const chatEndRef = useRef(null);
 
-  // initial load
   useEffect(() => {
     async function load() {
       try {
@@ -71,7 +70,6 @@ export default function App() {
     load();
   }, []);
 
-  // debounced transaction search
   useEffect(() => {
     const id = setTimeout(async () => {
       try {
@@ -86,7 +84,6 @@ export default function App() {
     return () => clearTimeout(id);
   }, [search]);
 
-  // auto-scroll chat
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, asking]);
@@ -107,11 +104,7 @@ export default function App() {
     } catch {
       setMessages((m) => [
         ...m,
-        {
-          role: "assistant",
-          text: "Could not reach the assistant endpoint.",
-          sources: [],
-        },
+        { role: "assistant", text: "Could not reach the assistant endpoint.", sources: [] },
       ]);
     } finally {
       setAsking(false);
@@ -154,6 +147,12 @@ export default function App() {
 
   return (
     <div className="app">
+          {!loading && !error && summary && (
+        <>
+          <FloatLeft history={history} summary={summary} forecast={forecast} />
+          <FloatRight summary={summary} />
+        </>
+      )}
       <header className="app-header">
         <div>
           <h1>Stock Pulse Lite</h1>
@@ -169,7 +168,6 @@ export default function App() {
 
       {!loading && !error && summary && (
         <>
-          {/* KPI cards */}
           <section className="stats">
             <div className="stat">
               <span className="stat-label">Total revenue</span>
@@ -178,23 +176,17 @@ export default function App() {
             </div>
             <div className="stat">
               <span className="stat-label">Total orders</span>
-              <span className="stat-value">
-                {summary.total_orders.toLocaleString()}
-              </span>
+              <span className="stat-value">{summary.total_orders.toLocaleString()}</span>
               <span className="stat-sub">unique invoices</span>
             </div>
             <div className="stat">
               <span className="stat-label">Units sold</span>
-              <span className="stat-value">
-                {summary.total_units.toLocaleString()}
-              </span>
+              <span className="stat-value">{summary.total_units.toLocaleString()}</span>
               <span className="stat-sub">positive quantity</span>
             </div>
             <div className="stat">
               <span className="stat-label">Active customers</span>
-              <span className="stat-value">
-                {summary.active_customers.toLocaleString()}
-              </span>
+              <span className="stat-value">{summary.active_customers.toLocaleString()}</span>
               <span className="stat-sub">with Customer ID</span>
             </div>
             <div className="stat">
@@ -204,19 +196,16 @@ export default function App() {
             </div>
           </section>
 
-          {/* tabs */}
           <nav className="tabs">
-            {["overview", "products", "countries", "transactions", "assistant"].map(
-              (t) => (
-                <button
-                  key={t}
-                  className={`tab ${tab === t ? "active" : ""}`}
-                  onClick={() => setTab(t)}
-                >
-                  {t.charAt(0).toUpperCase() + t.slice(1)}
-                </button>
-              )
-            )}
+            {["overview", "products", "countries", "transactions", "assistant"].map((t) => (
+              <button
+                key={t}
+                className={`tab ${tab === t ? "active" : ""}`}
+                onClick={() => setTab(t)}
+              >
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </button>
+            ))}
           </nav>
 
           {tab === "overview" && (
@@ -226,101 +215,38 @@ export default function App() {
                 <div className="filters">
                   <label>
                     From
-                    <select
-                      value={startMonth}
-                      onChange={(e) => setStartMonth(e.target.value)}
-                    >
+                    <select value={startMonth} onChange={(e) => setStartMonth(e.target.value)}>
                       {monthOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
+                        <option key={m} value={m}>{m}</option>
                       ))}
                     </select>
                   </label>
                   <label>
                     To
-                    <select
-                      value={endMonth}
-                      onChange={(e) => setEndMonth(e.target.value)}
-                    >
+                    <select value={endMonth} onChange={(e) => setEndMonth(e.target.value)}>
                       {monthOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
+                        <option key={m} value={m}>{m}</option>
                       ))}
                     </select>
                   </label>
                 </div>
               </div>
               <ResponsiveContainer width="100%" height={420}>
-                <LineChart
-                  data={chartData}
-                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
-                >
+                <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#232936" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fontSize: 11, fill: "#9ca3af" }}
-                    stroke="#3a4252"
-                  />
-                  <YAxis
-                    tickFormatter={(v) => `£${Math.round(v / 1000)}k`}
-                    tick={{ fontSize: 11, fill: "#9ca3af" }}
-                    stroke="#3a4252"
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "#151a24",
-                      border: "1px solid #2a3240",
-                      borderRadius: 8,
-                      color: "#e5e7eb",
-                    }}
-                    formatter={(v) => (v == null ? "—" : gbp(v))}
-                  />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#9ca3af" }} stroke="#3a4252" />
+                  <YAxis tickFormatter={(v) => `£${Math.round(v / 1000)}k`} tick={{ fontSize: 11, fill: "#9ca3af" }} stroke="#3a4252" />
+                  <Tooltip contentStyle={{ background: "#151a24", border: "1px solid #2a3240", borderRadius: 8, color: "#e5e7eb" }} formatter={(v) => (v == null ? "—" : gbp(v))} />
                   <Legend wrapperStyle={{ fontSize: 12, color: "#9ca3af" }} />
                   {lastMonth && endMonth === lastMonth.month && (
-                    <ReferenceLine
-                      x={lastMonth.month}
-                      stroke="#4b5563"
-                      strokeDasharray="4 4"
-                      label={{
-                        value: "forecast →",
-                        position: "insideTopRight",
-                        fill: "#9ca3af",
-                        fontSize: 11,
-                      }}
-                    />
+                    <ReferenceLine x={lastMonth.month} stroke="#4b5563" strokeDasharray="4 4" label={{ value: "forecast →", position: "insideTopRight", fill: "#9ca3af", fontSize: 11 }} />
                   )}
-                  <Line
-                    type="monotone"
-                    dataKey="revenue"
-                    name="Historical revenue"
-                    stroke="#6366f1"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#6366f1", stroke: "#6366f1" }}
-                    activeDot={{ r: 5 }}
-                    connectNulls={false}
-                    animationDuration={900}
-                    isAnimationActive
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="forecast"
-                    name="Forecast"
-                    stroke="#f59e0b"
-                    strokeWidth={2.5}
-                    strokeDasharray="6 4"
-                    dot={{ r: 3, fill: "#f59e0b", stroke: "#f59e0b" }}
-                    connectNulls
-                    animationDuration={900}
-                    animationBegin={500}
-                    isAnimationActive
-                  />
+                  <Line type="monotone" dataKey="revenue" name="Historical revenue" stroke="#6366f1" strokeWidth={2.5} dot={{ r: 3 }} connectNulls={false} animationDuration={900} />
+                  <Line type="monotone" dataKey="forecast" name="Forecast" stroke="#f59e0b" strokeWidth={2.5} strokeDasharray="6 4" dot={{ r: 3 }} connectNulls animationDuration={900} animationBegin={500} />
                 </LineChart>
               </ResponsiveContainer>
               <p className="note">
-                Trained on 25 months (Dec 2009–Dec 2011). Forecast indicative
-                only — 5-month test set, R² = 0.2076.
+                Trained on 25 months (Dec 2009–Dec 2011). Forecast indicative only — 5-month test set, R² = 0.2076.
               </p>
             </section>
           )}
@@ -330,12 +256,7 @@ export default function App() {
               <h2>Top 10 products by revenue</h2>
               <table>
                 <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Stock code</th>
-                    <th>Description</th>
-                    <th className="num">Revenue</th>
-                  </tr>
+                  <tr><th>#</th><th>Stock code</th><th>Description</th><th className="num">Revenue</th></tr>
                 </thead>
                 <tbody>
                   {products.map((p, i) => (
@@ -356,19 +277,11 @@ export default function App() {
               <h2>Top 10 countries by revenue</h2>
               <table>
                 <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Country</th>
-                    <th className="num">Revenue</th>
-                    <th className="num">Share of top-10</th>
-                  </tr>
+                  <tr><th>#</th><th>Country</th><th className="num">Revenue</th><th className="num">Share of top-10</th></tr>
                 </thead>
                 <tbody>
                   {countries.map((c, i) => {
-                    const share =
-                      totalCountryRevenue > 0
-                        ? (c.revenue / totalCountryRevenue) * 100
-                        : 0;
+                    const share = totalCountryRevenue > 0 ? (c.revenue / totalCountryRevenue) * 100 : 0;
                     return (
                       <tr key={c.country + i}>
                         <td>{i + 1}</td>
@@ -387,26 +300,15 @@ export default function App() {
             <section className="card">
               <div className="card-head">
                 <h2>Transactions</h2>
-                <input
-                  className="search"
-                  type="text"
-                  placeholder="Search code, description, country…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+                <input className="search" type="text" placeholder="Search code, description, country…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Invoice</th>
-                      <th>Code</th>
-                      <th>Description</th>
-                      <th className="num">Qty</th>
-                      <th className="num">Price</th>
-                      <th className="num">Revenue</th>
-                      <th>Country</th>
-                      <th>Date</th>
+                      <th>Invoice</th><th>Code</th><th>Description</th>
+                      <th className="num">Qty</th><th className="num">Price</th>
+                      <th className="num">Revenue</th><th>Country</th><th>Date</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -432,16 +334,12 @@ export default function App() {
             <section className="card">
               <h2>Domain Assistant</h2>
               <p className="note" style={{ marginTop: 0, marginBottom: 16 }}>
-                Ask about retail KPIs, inventory concepts, pricing, or what this
-                dataset can and cannot do. Answers are grounded in the project
-                documents and cite their sources.
+                Ask about retail KPIs, inventory concepts, pricing, or what this dataset can and cannot do.
               </p>
-
               <div className="chat">
                 {messages.length === 0 && (
                   <div className="chat-empty">
-                    Try: “What is AOV?” · “Can we calculate profit?” · “What is a
-                    reorder point?”
+                    Try: “What is AOV?” · “Can we calculate profit?” · “What is a reorder point?”
                   </div>
                 )}
                 {messages.map((m, i) => (
@@ -450,9 +348,7 @@ export default function App() {
                     {m.sources && m.sources.length > 0 && (
                       <div className="msg-sources">
                         {m.sources.map((s) => (
-                          <span key={s} className="source-chip">
-                            {s}
-                          </span>
+                          <span key={s} className="source-chip">{s}</span>
                         ))}
                       </div>
                     )}
@@ -460,28 +356,14 @@ export default function App() {
                 ))}
                 {asking && (
                   <div className="msg assistant">
-                    <div className="msg-text">
-                      <span className="typing">Thinking…</span>
-                    </div>
+                    <div className="msg-text"><span className="typing">Thinking…</span></div>
                   </div>
                 )}
                 <div ref={chatEndRef} />
               </div>
-
               <form className="chat-form" onSubmit={askAssistant}>
-                <input
-                  className="search"
-                  type="text"
-                  placeholder="Ask a question about retail analytics…"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  disabled={asking}
-                />
-                <button
-                  type="submit"
-                  className="send-btn"
-                  disabled={asking || !question.trim()}
-                >
+                <input className="search" type="text" placeholder="Ask a question about retail analytics…" value={question} onChange={(e) => setQuestion(e.target.value)} disabled={asking} />
+                <button type="submit" className="send-btn" disabled={asking || !question.trim()}>
                   {asking ? "…" : "Ask"}
                 </button>
               </form>
