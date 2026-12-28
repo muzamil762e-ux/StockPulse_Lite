@@ -1,4 +1,5 @@
 from pathlib import Path
+from backend.rag import ask as rag_ask
 from datetime import datetime
 import joblib
 import numpy as np
@@ -185,3 +186,6 @@ def transactions(limit: int = 50, search: str = ""):
             for r in df.itertuples()
         ]
     }
+@app.get("/ask")
+def ask(question: str):
+    return rag_ask(question)

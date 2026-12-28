@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import axios from "axios";
 import {
   LineChart,
@@ -34,6 +34,12 @@ export default function App() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // assistant state
+  const [messages, setMessages] = useState([]);
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const chatEndRef = useRef(null);
+
   // initial load
   useEffect(() => {
     async function load() {
@@ -52,7 +58,6 @@ export default function App() {
         setProducts(p.data.products);
         setCountries(c.data.countries);
         setTransactions(t.data.transactions);
-        // default month filter = all range
         if (h.data.history.length) {
           setStartMonth(h.data.history[0].month);
           setEndMonth(h.data.history[h.data.history.length - 1].month);
@@ -81,17 +86,43 @@ export default function App() {
     return () => clearTimeout(id);
   }, [search]);
 
-  const monthOptions = useMemo(
-    () => history.map((h) => h.month),
-    [history]
-  );
+  // auto-scroll chat
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, asking]);
 
-  // filter history by month range
+  async function askAssistant(e) {
+    e?.preventDefault();
+    const q = question.trim();
+    if (!q || asking) return;
+    setMessages((m) => [...m, { role: "user", text: q }]);
+    setQuestion("");
+    setAsking(true);
+    try {
+      const res = await axios.get(`${API}/ask`, { params: { question: q } });
+      setMessages((m) => [
+        ...m,
+        { role: "assistant", text: res.data.answer, sources: res.data.sources },
+      ]);
+    } catch {
+      setMessages((m) => [
+        ...m,
+        {
+          role: "assistant",
+          text: "Could not reach the assistant endpoint.",
+          sources: [],
+        },
+      ]);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  const monthOptions = useMemo(() => history.map((h) => h.month), [history]);
+
   const filteredHistory = useMemo(() => {
     if (!startMonth || !endMonth) return history;
-    return history.filter(
-      (h) => h.month >= startMonth && h.month <= endMonth
-    );
+    return history.filter((h) => h.month >= startMonth && h.month <= endMonth);
   }, [history, startMonth, endMonth]);
 
   const lastMonth = history.length ? history[history.length - 1] : null;
@@ -109,7 +140,6 @@ export default function App() {
         forecast: f.predicted_revenue,
       })),
     ];
-    // connect forecast line to last filtered actual point
     if (filteredHistory.length && data.length > filteredHistory.length) {
       const lastIdx = filteredHistory.length - 1;
       data[lastIdx].forecast = filteredHistory[lastIdx].revenue;
@@ -176,15 +206,17 @@ export default function App() {
 
           {/* tabs */}
           <nav className="tabs">
-            {["overview", "products", "countries", "transactions"].map((t) => (
-              <button
-                key={t}
-                className={`tab ${tab === t ? "active" : ""}`}
-                onClick={() => setTab(t)}
-              >
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </button>
-            ))}
+            {["overview", "products", "countries", "transactions", "assistant"].map(
+              (t) => (
+                <button
+                  key={t}
+                  className={`tab ${tab === t ? "active" : ""}`}
+                  onClick={() => setTab(t)}
+                >
+                  {t.charAt(0).toUpperCase() + t.slice(1)}
+                </button>
+              )
+            )}
           </nav>
 
           {tab === "overview" && (
@@ -393,6 +425,66 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
+            </section>
+          )}
+
+          {tab === "assistant" && (
+            <section className="card">
+              <h2>Domain Assistant</h2>
+              <p className="note" style={{ marginTop: 0, marginBottom: 16 }}>
+                Ask about retail KPIs, inventory concepts, pricing, or what this
+                dataset can and cannot do. Answers are grounded in the project
+                documents and cite their sources.
+              </p>
+
+              <div className="chat">
+                {messages.length === 0 && (
+                  <div className="chat-empty">
+                    Try: “What is AOV?” · “Can we calculate profit?” · “What is a
+                    reorder point?”
+                  </div>
+                )}
+                {messages.map((m, i) => (
+                  <div key={i} className={`msg ${m.role}`}>
+                    <div className="msg-text">{m.text}</div>
+                    {m.sources && m.sources.length > 0 && (
+                      <div className="msg-sources">
+                        {m.sources.map((s) => (
+                          <span key={s} className="source-chip">
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {asking && (
+                  <div className="msg assistant">
+                    <div className="msg-text">
+                      <span className="typing">Thinking…</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+
+              <form className="chat-form" onSubmit={askAssistant}>
+                <input
+                  className="search"
+                  type="text"
+                  placeholder="Ask a question about retail analytics…"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  disabled={asking}
+                />
+                <button
+                  type="submit"
+                  className="send-btn"
+                  disabled={asking || !question.trim()}
+                >
+                  {asking ? "…" : "Ask"}
+                </button>
+              </form>
             </section>
           )}
 

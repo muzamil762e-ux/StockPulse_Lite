@@ -524,3 +524,96 @@ tbody tr {
 .card:nth-of-type(2) {
     animation-delay: 0.15s;
 }
+/* assistant chat */
+.chat {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 420px;
+    overflow-y: auto;
+    padding: 4px 2px 12px;
+}
+
+.chat-empty {
+    color: var(--muted);
+    font-size: 13px;
+    font-style: italic;
+    padding: 24px 0;
+    text-align: center;
+}
+
+.msg {
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    animation: fadeUp 0.35s ease both;
+}
+
+    .msg.user {
+        align-self: flex-end;
+        background: var(--accent);
+        color: #fff;
+        border-bottom-right-radius: 4px;
+    }
+
+    .msg.assistant {
+        align-self: flex-start;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-bottom-left-radius: 4px;
+    }
+
+.msg-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.source-chip {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.15);
+    color: var(--accent-soft);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.typing {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.chat-form {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+    .chat-form .search {
+        flex: 1;
+    }
+
+.send-btn {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    padding: 8px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+    .send-btn:hover:not(:disabled) {
+        background: var(--accent-soft);
+        box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+    }
+
+    .send-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
