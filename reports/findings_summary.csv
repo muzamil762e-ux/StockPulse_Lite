@@ -1,0 +1,19 @@
+Finding,Value,Source
+"Total revenue (sales only, GBP)",19642692.15,dataset/sales_data.csv
+Total unique invoices,39516,dataset/sales_data.csv
+Total units sold (positive qty),11187774,dataset/sales_data.csv
+Active customers (with Customer ID),5852,dataset/sales_data.csv
+Average order value (GBP),497.08,computed
+Peak month revenue (GBP),1452112.69,2011-11
+Lowest month revenue (GBP),507783.42,2011-02
+Top product revenue (GBP),330590.32,22423 - REGENCY CAKESTAND 3 TIER
+Top country revenue (GBP),16799849.9,United Kingdom
+Top customer revenue (GBP),580987.04,Customer ID 18102
+Seasonal Linear Regression - MAE (GBP),216201.95,test set (5 months)
+Seasonal Linear Regression - RMSE (GBP),263875.8,test set (5 months)
+Seasonal Linear Regression - R2,0.2076,test set (5 months)
+Original Linear Regression - R2,-0.5913,test set (5 months)
+Forecast Jan 2012 (GBP),846791.2,model output
+Forecast Feb 2012 (GBP),738391.13,model output
+Forecast Mar 2012 (GBP),656879.74,model output
+Dataset has cost/stock/profit fields?,No,data dictionary - profit cannot be calculated
