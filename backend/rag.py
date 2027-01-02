@@ -1,8 +1,9 @@
 """
 RAG module for Stock Pulse Lite.
-Builds a FAISS vector store over documents/*.md and answers questions
-with llama3.2:3b via Ollama. Returns answers with source citations.
+Uses Groq (hosted) when GROQ_API_KEY is set, otherwise local Ollama.
+Builds a FAISS vector store over documents/*.md and answers with citations.
 """
+import os
 from pathlib import Path
 from functools import lru_cache
 
@@ -10,7 +11,6 @@ from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
-from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
@@ -19,12 +19,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DOCS_DIR = BASE_DIR / "documents"
 
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-LLM_MODEL = "llama3.2:3b"
+OLLAMA_MODEL = "llama3.2:3b"
+GROQ_MODEL = "llama-3.1-8b-instant"
 
 
 @lru_cache(maxsize=1)
 def get_vectorstore():
-    """Load documents, split, embed, and build a FAISS index (cached)."""
     loader = DirectoryLoader(
         str(DOCS_DIR),
         glob="*.md",
@@ -40,7 +40,6 @@ def get_vectorstore():
     )
     chunks = splitter.split_documents(docs)
 
-    # Tag each chunk with its source filename for citations
     for chunk in chunks:
         src = Path(chunk.metadata.get("source", "unknown")).name
         chunk.metadata["source_name"] = src
@@ -67,10 +66,7 @@ PROMPT = ChatPromptTemplate.from_messages([
         "Important: the Online Retail II dataset contains no cost, stock-on-hand, or profit data — never claim to calculate profit. "
         "Keep the answer short and clear (3–6 sentences).",
     ),
-    (
-        "human",
-        "Context:\n{context}\n\nQuestion: {question}",
-    ),
+    ("human", "Context:\n{context}\n\nQuestion: {question}"),
 ])
 
 
@@ -78,7 +74,13 @@ PROMPT = ChatPromptTemplate.from_messages([
 def get_chain():
     vectorstore = get_vectorstore()
     retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
-    llm = ChatOllama(model=LLM_MODEL, temperature=0.1)
+
+    if os.environ.get("GROQ_API_KEY"):
+        from langchain_groq import ChatGroq
+        llm = ChatGroq(model=GROQ_MODEL, temperature=0.1, api_key=os.environ["GROQ_API_KEY"])
+    else:
+        from langchain_ollama import ChatOllama
+        llm = ChatOllama(model=OLLAMA_MODEL, temperature=0.1)
 
     chain = (
         {
