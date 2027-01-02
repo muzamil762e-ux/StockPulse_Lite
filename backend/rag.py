@@ -20,7 +20,7 @@ DOCS_DIR = BASE_DIR / "documents"
 
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 OLLAMA_MODEL = "llama3.2:3b"
-GROQ_MODEL = "llama-3.1-8b-instant"
+GROQ_MODEL = "openai/gpt-oss-20b"
 
 
 @lru_cache(maxsize=1)
